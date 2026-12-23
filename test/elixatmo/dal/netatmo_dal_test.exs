@@ -1,9 +1,7 @@
 defmodule ElixAtmo.Dal.NetatmoDalTest do
   use ExUnit.Case, async: false
-  import Mock
 
   alias ElixAtmo.Dal.NetatmoDal
-  alias ElixAtmo.Dal.Endpoints
   alias ElixAtmo.Dal.Model.GrantType
   alias ElixAtmo.Model.UserData
   alias ElixAtmo.Model.AppData
@@ -11,16 +9,12 @@ defmodule ElixAtmo.Dal.NetatmoDalTest do
 
   setup do
     bypass = Bypass.open()
-    mocked_host = endpoint_url(bypass.port)
-    {:ok, bypass: bypass, mocked_host: mocked_host}
+    Application.put_env(:elixatmo, :host, "http://localhost:#{bypass.port}")
+    on_exit(fn -> Application.delete_env(:elixatmo, :host) end)
+    {:ok, bypass: bypass}
   end
 
-  defp endpoint_url(port), do: "http://localhost:#{port}"
-
-  test "get_access_token should call netatmo and retrieve an access token", %{
-    bypass: bypass,
-    mocked_host: mocked_host
-  } do
+  test "get_access_token should call netatmo and retrieve an access token", %{bypass: bypass} do
     endpoint = "/oauth2/token"
     scopes = ["scope_1", "scope_2"]
     user_data = %UserData{email: "simoexpo@email.com", password: "password"}
@@ -56,15 +50,12 @@ defmodule ElixAtmo.Dal.NetatmoDalTest do
       Plug.Conn.resp(conn, 200, expected_response)
     end)
 
-    with_mock Endpoints, token: fn -> "#{mocked_host}#{endpoint}" end do
-      {:ok, token} = NetatmoDal.get_access_token(user_data, app_data, scopes)
-      assert token == expected_token
-    end
+    {:ok, token} = NetatmoDal.get_access_token(user_data, app_data, scopes)
+    assert token == expected_token
   end
 
   test "get_access_token should return :error if netatmo call doesn't reply as expected", %{
-    bypass: bypass,
-    mocked_host: mocked_host
+    bypass: bypass
   } do
     endpoint = "/oauth2/token"
     scopes = ["scope_1", "scope_2"]
@@ -86,40 +77,19 @@ defmodule ElixAtmo.Dal.NetatmoDalTest do
       Plug.Conn.resp(conn, 500, "")
     end)
 
-    with_mock Endpoints, token: fn -> "#{mocked_host}#{endpoint}" end do
-      assert :error == NetatmoDal.get_access_token(user_data, app_data, scopes)
-    end
+    assert :error == NetatmoDal.get_access_token(user_data, app_data, scopes)
   end
 
-  test "get_access_token return :error if netatmo call fail" do
-    endpoint = Endpoints.token()
+  test "get_access_token return :error if netatmo call fail", %{bypass: bypass} do
     scopes = ["scope_1", "scope_2"]
     user_data = %UserData{email: "simoexpo@email.com", password: "password"}
     app_data = %AppData{app_id: "id", client_secret: "secret"}
 
-    expected_request =
-      {:form,
-       [
-         grant_type: GrantType.password(),
-         client_id: "id",
-         client_secret: "secret",
-         username: "simoexpo@email.com",
-         password: "password",
-         scope: Enum.join(scopes, " ")
-       ]}
-
-    with_mock HTTPoison,
-      post: fn ^endpoint, ^expected_request ->
-        {:error, %HTTPoison.Error{reason: {:tls_alert, 'error'}}}
-      end do
-      assert :error == NetatmoDal.get_access_token(user_data, app_data, scopes)
-    end
+    Bypass.down(bypass)
+    assert :error == NetatmoDal.get_access_token(user_data, app_data, scopes)
   end
 
-  test "refresh_access_token should call netatmo and refresh a token", %{
-    bypass: bypass,
-    mocked_host: mocked_host
-  } do
+  test "refresh_access_token should call netatmo and refresh a token", %{bypass: bypass} do
     endpoint = "/oauth2/token"
     refresh_token = "refresh_token"
     app_data = %AppData{app_id: "id", client_secret: "secret"}
@@ -153,15 +123,12 @@ defmodule ElixAtmo.Dal.NetatmoDalTest do
       Plug.Conn.resp(conn, 200, expected_response)
     end)
 
-    with_mock Endpoints, token: fn -> "#{mocked_host}#{endpoint}" end do
-      {:ok, token} = NetatmoDal.refresh_access_token(refresh_token, app_data)
-      assert token == expected_token
-    end
+    {:ok, token} = NetatmoDal.refresh_access_token(refresh_token, app_data)
+    assert token == expected_token
   end
 
   test "refresh_access_token should return :error if netatmo call doesn't reply as expected", %{
-    bypass: bypass,
-    mocked_host: mocked_host
+    bypass: bypass
   } do
     endpoint = "/oauth2/token"
     refresh_token = "refresh_token"
@@ -180,36 +147,19 @@ defmodule ElixAtmo.Dal.NetatmoDalTest do
       Plug.Conn.resp(conn, 500, "")
     end)
 
-    with_mock Endpoints, token: fn -> "#{mocked_host}#{endpoint}" end do
-      assert :error == NetatmoDal.refresh_access_token(refresh_token, app_data)
-    end
+    assert :error == NetatmoDal.refresh_access_token(refresh_token, app_data)
   end
 
-  test "refresh_access_token return :error if netatmo call fail" do
-    endpoint = Endpoints.token()
+  test "refresh_access_token return :error if netatmo call fail", %{bypass: bypass} do
     refresh_token = "refresh_token"
     app_data = %AppData{app_id: "id", client_secret: "secret"}
 
-    expected_request =
-      {:form,
-       [
-         grant_type: GrantType.refresh_token(),
-         refresh_token: refresh_token,
-         client_id: "id",
-         client_secret: "secret"
-       ]}
-
-    with_mock HTTPoison,
-      post: fn ^endpoint, ^expected_request ->
-        {:error, %HTTPoison.Error{reason: {:tls_alert, 'error'}}}
-      end do
-      assert :error == NetatmoDal.refresh_access_token(refresh_token, app_data)
-    end
+    Bypass.down(bypass)
+    assert :error == NetatmoDal.refresh_access_token(refresh_token, app_data)
   end
 
   test "get_weather_data should call netatmo and retrieve data from weather station", %{
-    bypass: bypass,
-    mocked_host: mocked_host
+    bypass: bypass
   } do
     endpoint = "/api/getstationsdata"
     access_token = "access_token"
@@ -321,18 +271,12 @@ defmodule ElixAtmo.Dal.NetatmoDalTest do
       Plug.Conn.resp(conn, 200, Jason.encode!(expected_stations_data))
     end)
 
-    with_mock Endpoints,
-      get_stations_data: fn ^access_token, nil ->
-        "#{mocked_host}#{endpoint}?access_token=#{access_token}"
-      end do
-      {:ok, weather_data} = NetatmoDal.get_stations_data(access_token, nil)
-      assert weather_data == expected_stations_data
-    end
+    {:ok, weather_data} = NetatmoDal.get_stations_data(access_token, nil)
+    assert weather_data == expected_stations_data
   end
 
   test "get_weather_data return :error if netatmo call doesn't reply as expected", %{
-    bypass: bypass,
-    mocked_host: mocked_host
+    bypass: bypass
   } do
     endpoint = "/api/getstationsdata"
     access_token = "access_token"
@@ -348,23 +292,13 @@ defmodule ElixAtmo.Dal.NetatmoDalTest do
       Plug.Conn.resp(conn, 500, "")
     end)
 
-    with_mock Endpoints,
-      get_stations_data: fn ^access_token, nil ->
-        "#{mocked_host}#{endpoint}?access_token=#{access_token}"
-      end do
-      assert :error == NetatmoDal.get_stations_data(access_token, nil)
-    end
+    assert :error == NetatmoDal.get_stations_data(access_token, nil)
   end
 
-  test "get_weather_data return :error if netatmo call fail" do
+  test "get_weather_data return :error if netatmo call fail", %{bypass: bypass} do
     access_token = "access_token"
-    endpoint = Endpoints.get_stations_data(access_token, nil)
 
-    with_mock HTTPoison,
-      get: fn ^endpoint ->
-        {:error, %HTTPoison.Error{reason: {:tls_alert, 'error'}}}
-      end do
-      assert :error == NetatmoDal.get_stations_data(access_token, nil)
-    end
+    Bypass.down(bypass)
+    assert :error == NetatmoDal.get_stations_data(access_token, nil)
   end
 end

@@ -3,7 +3,8 @@ defmodule ElixAtmo.Dal.Endpoints do
   @token_endpoint "/oauth2/token"
   @get_weather_data_endpoint "/api/getstationsdata"
 
-  def host, do: @host
+  # The host can be overridden with `config :elixatmo, host: "..."`, e.g. to point at a fake server in tests.
+  def host, do: Application.get_env(:elixatmo, :host, @host)
   def token, do: "#{host()}#{@token_endpoint}"
 
   def get_stations_data(access_token, nil),

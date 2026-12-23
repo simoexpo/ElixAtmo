@@ -13,8 +13,6 @@ defmodule ElixAtmo.Dal.EndpointsTest do
              "https://api.netatmo.com/api/getstationsdata?access_token=#{access_token}"
 
     assert Endpoints.get_stations_data(access_token, device_id) ==
-             "https://api.netatmo.com/api/getstationsdata?access_token=#{access_token}&device_id=#{
-               device_id
-             }"
+             "https://api.netatmo.com/api/getstationsdata?access_token=#{access_token}&device_id=#{device_id}"
   end
 end

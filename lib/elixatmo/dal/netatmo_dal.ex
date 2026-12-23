@@ -14,54 +14,52 @@ defmodule ElixAtmo.Dal.NetatmoDal do
       ) do
     scopes_field = Enum.join(scopes, " ")
 
-    body =
-      {:form,
-       [
-         grant_type: GrantType.password(),
-         client_id: app_id,
-         client_secret: client_secret,
-         username: email,
-         password: password,
-         scope: scopes_field
-       ]}
+    form =
+      [
+        grant_type: GrantType.password(),
+        client_id: app_id,
+        client_secret: client_secret,
+        username: email,
+        password: password,
+        scope: scopes_field
+      ]
 
-    case HTTPoison.post(Endpoints.token(), body) do
-      {:ok, %HTTPoison.Response{status_code: 200, body: body}} ->
+    case post_form(Endpoints.token(), form) do
+      {:ok, %Req.Response{status: 200, body: body}} ->
         body
         |> Jason.decode!()
         |> Token.create(ignore_unknown_fields: true, allow_string_keys: true)
 
-      {:ok, %HTTPoison.Response{status_code: code, body: body}} ->
+      {:ok, %Req.Response{status: code, body: body}} ->
         Logger.error("Error while getting access token: status code #{code}, body #{body}")
         :error
 
-      {:error, %HTTPoison.Error{reason: reason}} ->
+      {:error, reason} ->
         Logger.error("Unexpected error while getting access token: #{inspect(reason)}")
         :error
     end
   end
 
   def refresh_access_token(refresh_token, %AppData{app_id: app_id, client_secret: client_secret}) do
-    body =
-      {:form,
-       [
-         grant_type: GrantType.refresh_token(),
-         refresh_token: refresh_token,
-         client_id: app_id,
-         client_secret: client_secret
-       ]}
+    form =
+      [
+        grant_type: GrantType.refresh_token(),
+        refresh_token: refresh_token,
+        client_id: app_id,
+        client_secret: client_secret
+      ]
 
-    case HTTPoison.post(Endpoints.token(), body) do
-      {:ok, %HTTPoison.Response{status_code: 200, body: body}} ->
+    case post_form(Endpoints.token(), form) do
+      {:ok, %Req.Response{status: 200, body: body}} ->
         body
         |> Jason.decode!()
         |> Token.create(ignore_unknown_fields: true, allow_string_keys: true)
 
-      {:ok, %HTTPoison.Response{status_code: code, body: body}} ->
+      {:ok, %Req.Response{status: code, body: body}} ->
         Logger.error("Error while refreshing access token: status code #{code}, body #{body}")
         :error
 
-      {:error, %HTTPoison.Error{reason: reason}} ->
+      {:error, reason} ->
         Logger.error("Unexpected error while refreshing access token: #{inspect(reason)}")
         :error
     end
@@ -70,18 +68,25 @@ defmodule ElixAtmo.Dal.NetatmoDal do
   def get_stations_data(access_token, device_id) do
     url = Endpoints.get_stations_data(access_token, device_id)
 
-    case HTTPoison.get(url) do
-      {:ok, %HTTPoison.Response{status_code: 200, body: body}} ->
+    case get(url) do
+      {:ok, %Req.Response{status: 200, body: body}} ->
         body
         |> Jason.decode()
 
-      {:ok, %HTTPoison.Response{status_code: code, body: body}} ->
+      {:ok, %Req.Response{status: code, body: body}} ->
         Logger.error("Error while getting weather info: status code #{code}, body #{body}")
         :error
 
-      {:error, %HTTPoison.Error{reason: reason}} ->
+      {:error, reason} ->
         Logger.error("Unexpected error while getting weather info: #{inspect(reason)}")
         :error
     end
   end
+
+  # Bodies are left as raw binaries and nothing is retried: callers decide what to do on failure.
+  @req_options [decode_body: false, retry: false]
+
+  defp post_form(url, form), do: Req.post(url, [form: form] ++ @req_options)
+
+  defp get(url), do: Req.get(url, @req_options)
 end

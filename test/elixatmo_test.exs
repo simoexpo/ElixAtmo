@@ -1,84 +1,62 @@
 defmodule ElixAtmoTest do
   use ExUnit.Case, async: false
-  import Mock
-  alias ElixAtmo.Dal.NetatmoDal
+
   alias ElixAtmo.Model.UserData
   alias ElixAtmo.Model.AppData
   alias ElixAtmo.Model.Token
 
-  test "get_access_token should retrieve an access token" do
-    user_data = %UserData{email: "simoexpo@email.com", password: "password"}
-    app_data = %AppData{app_id: "id", client_secret: "secret"}
-    scopes = ["scope_1", "scope_2"]
+  @user_data %UserData{email: "simoexpo@email.com", password: "password"}
+  @app_data %AppData{app_id: "id", client_secret: "secret"}
+  @scopes ["scope_1", "scope_2"]
 
-    expected_token = %Token{
-      access_token: "access_token",
-      expires_in: 1000,
-      refresh_token: "refresh_token",
-      scope: scopes
-    }
+  @token %Token{
+    access_token: "access_token",
+    expires_in: 1000,
+    refresh_token: "refresh_token",
+    scope: @scopes
+  }
+  @token_json Jason.encode!(%{
+                "access_token" => "access_token",
+                "expires_in" => 1000,
+                "refresh_token" => "refresh_token",
+                "scope" => @scopes
+              })
 
-    with_mock NetatmoDal,
-      get_access_token: fn ^user_data, ^app_data, ^scopes ->
-        {:ok, expected_token}
-      end do
-      {:ok, token} = ElixAtmo.get_access_token(user_data, app_data, scopes)
-      assert token == expected_token
-      assert called(NetatmoDal.get_access_token(user_data, app_data, scopes))
-    end
+  # A fake Netatmo: the library is pointed at it through the :host setting.
+  setup do
+    bypass = Bypass.open()
+    Application.put_env(:elixatmo, :host, "http://localhost:#{bypass.port}")
+    on_exit(fn -> Application.delete_env(:elixatmo, :host) end)
+    {:ok, bypass: bypass}
   end
 
-  test "get_access_token should return :error if the netatmo dal return an error" do
-    user_data = %UserData{email: "simoexpo@email.com", password: "password"}
-    app_data = %AppData{app_id: "id", client_secret: "secret"}
-    scopes = ["scope_1", "scope_2"]
+  test "get_access_token should retrieve an access token", %{bypass: bypass} do
+    Bypass.expect_once(bypass, "POST", "/oauth2/token", &Plug.Conn.resp(&1, 200, @token_json))
 
-    with_mock NetatmoDal,
-      get_access_token: fn ^user_data, ^app_data, ^scopes ->
-        :error
-      end do
-      assert :error == ElixAtmo.get_access_token(user_data, app_data, scopes)
-      assert called(NetatmoDal.get_access_token(user_data, app_data, scopes))
-    end
+    assert {:ok, @token} == ElixAtmo.get_access_token(@user_data, @app_data, @scopes)
   end
 
-  test "refresh_access_token should refresh the access token" do
-    refresh_token = "refresh_token"
-    app_data = %AppData{app_id: "id", client_secret: "secret"}
+  test "get_access_token should return :error if netatmo replies with an error", %{bypass: bypass} do
+    Bypass.expect_once(bypass, "POST", "/oauth2/token", &Plug.Conn.resp(&1, 400, ""))
 
-    expected_token = %Token{
-      access_token: "access_token",
-      expires_in: 1000,
-      refresh_token: "refresh_token",
-      scope: ["scope_1", "scope_2"]
-    }
-
-    with_mock NetatmoDal,
-      refresh_access_token: fn ^refresh_token, ^app_data ->
-        {:ok, expected_token}
-      end do
-      {:ok, token} = ElixAtmo.refresh_access_token(refresh_token, app_data)
-      assert token == expected_token
-      assert called(NetatmoDal.refresh_access_token(refresh_token, app_data))
-    end
+    assert :error == ElixAtmo.get_access_token(@user_data, @app_data, @scopes)
   end
 
-  test "refresh_access_token should return :error if the netatmo dal return an error" do
-    refresh_token = "refresh_token"
-    app_data = %AppData{app_id: "id", client_secret: "secret"}
+  test "refresh_access_token should refresh the access token", %{bypass: bypass} do
+    Bypass.expect_once(bypass, "POST", "/oauth2/token", &Plug.Conn.resp(&1, 200, @token_json))
 
-    with_mock NetatmoDal,
-      refresh_access_token: fn ^refresh_token, ^app_data ->
-        :error
-      end do
-      :error = ElixAtmo.refresh_access_token(refresh_token, app_data)
-      assert called(NetatmoDal.refresh_access_token(refresh_token, app_data))
-    end
+    assert {:ok, @token} == ElixAtmo.refresh_access_token("refresh_token", @app_data)
   end
 
-  test "get_weather_data should call netatmo and retrieve data from weather station" do
-    access_token = "access_token"
+  test "refresh_access_token should return :error if netatmo replies with an error", %{
+    bypass: bypass
+  } do
+    Bypass.expect_once(bypass, "POST", "/oauth2/token", &Plug.Conn.resp(&1, 400, ""))
 
+    assert :error == ElixAtmo.refresh_access_token("refresh_token", @app_data)
+  end
+
+  test "get_stations_data should retrieve data from the weather station", %{bypass: bypass} do
     expected_stations_data = %{
       "body" => %{
         "devices" => [
@@ -175,25 +153,19 @@ defmodule ElixAtmoTest do
       "time_server" => 1_529_619_830
     }
 
-    with_mock ElixAtmo.Dal.NetatmoDal,
-      get_stations_data: fn ^access_token, nil ->
-        {:ok, expected_stations_data}
-      end do
-      {:ok, stations_data} = ElixAtmo.get_stations_data(access_token)
-      assert stations_data == expected_stations_data
-      assert called(ElixAtmo.Dal.NetatmoDal.get_stations_data(access_token, nil))
-    end
+    Bypass.expect_once(bypass, "GET", "/api/getstationsdata", fn conn ->
+      assert conn.query_string == "access_token=access_token"
+      Plug.Conn.resp(conn, 200, Jason.encode!(expected_stations_data))
+    end)
+
+    assert {:ok, expected_stations_data} == ElixAtmo.get_stations_data("access_token")
   end
 
-  test "get_weather_data return :error if netatmo call doesn't reply as expected" do
-    access_token = "access_token"
+  test "get_stations_data should return :error if netatmo replies with an error", %{
+    bypass: bypass
+  } do
+    Bypass.expect_once(bypass, "GET", "/api/getstationsdata", &Plug.Conn.resp(&1, 500, ""))
 
-    with_mock ElixAtmo.Dal.NetatmoDal,
-      get_stations_data: fn ^access_token, nil ->
-        :error
-      end do
-      assert :error = ElixAtmo.get_stations_data(access_token)
-      assert called(ElixAtmo.Dal.NetatmoDal.get_stations_data(access_token, nil))
-    end
+    assert :error == ElixAtmo.get_stations_data("access_token")
   end
 end
