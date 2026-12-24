@@ -162,7 +162,8 @@ defmodule ElixAtmo.Dal.NetatmoDalTest do
     bypass: bypass
   } do
     endpoint = "/api/getstationsdata"
-    access_token = "access_token"
+    # real Netatmo tokens look like this: the "|" must reach the server escaped
+    access_token = "5a41f9fa0000|48a2d8890000"
 
     expected_stations_data = %{
       "body" => %{

@@ -7,10 +7,11 @@ defmodule ElixAtmo.Dal.Endpoints do
   def host, do: Application.get_env(:elixatmo, :host, @host)
   def token, do: "#{host()}#{@token_endpoint}"
 
+  # Netatmo tokens contain "|", which is not allowed unescaped in a URL: the query must be encoded.
   def get_stations_data(access_token, nil),
-    do: "#{host()}#{@get_weather_data_endpoint}?access_token=#{access_token}"
+    do: "#{host()}#{@get_weather_data_endpoint}?#{URI.encode_query(access_token: access_token)}"
 
   def get_stations_data(access_token, device_id),
     do:
-      "#{host()}#{@get_weather_data_endpoint}?access_token=#{access_token}&device_id=#{device_id}"
+      "#{host()}#{@get_weather_data_endpoint}?#{URI.encode_query(access_token: access_token, device_id: device_id)}"
 end
